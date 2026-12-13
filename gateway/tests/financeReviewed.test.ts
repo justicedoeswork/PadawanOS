@@ -23,6 +23,13 @@ describe('reviewed cash and operational float',()=>{
   const x=fixture();x.float.eligibleJobs=3;
   expect(read(x)?.float).toMatchObject({verifiedJobs:2,eligibleJobs:3,totalCents:null,partialSubtotalCents:8000});
  });
+ it('uses the Eastern calendar boundary for YTD and flags stale float',()=>{
+  const x=fixture();
+  expect(readReviewedFinance(JSON.stringify(x),new Date('2027-01-01T04:59:59Z'))?.cash.currentYear).toBe(true);
+  const january=readReviewedFinance(JSON.stringify(x),new Date('2027-01-01T05:00:00Z'));
+  expect(january?.cash).toMatchObject({reportingYear:2026,currentYear:false});
+  expect(january?.float?.stale).toBe(true);
+ });
  it('rejects duplicate jobs, future snapshots and invalid periods',()=>{
   const x=fixture();x.float.jobs[1]!.number='1';expect(read(x)).toBeNull();
   const future=fixture();future.cash.through='2027-01-01';expect(read(future)).toBeNull();
