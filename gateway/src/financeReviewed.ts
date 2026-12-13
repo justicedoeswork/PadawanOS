@@ -31,9 +31,9 @@ export function readReviewedFinance(raw:string|null|undefined,now=new Date()){
   const reviewedJobs=float?.jobs.filter(j=>j.receiptsCents!==null&&j.paidCostsCents!==null)??[];
   const total=reviewedJobs.reduce((n,j)=>n+Math.max(0,j.paidCostsCents!-j.receiptsCents!),0);
   const overheadCents=cash.fixedOverheadCents+cash.variableOverheadCents;
-  return {cash:{...cash,overheadCents,operatingProfitCents:cash.collectionsCents-cash.directCostsAndCommissionsCents-overheadCents},
+  return {cash:{...cash,reportingYear:Number(cash.through.slice(0,4)),currentYear:cash.through.slice(0,4)===easternDay.slice(0,4),overheadCents,operatingProfitCents:cash.collectionsCents-cash.directCostsAndCommissionsCents-overheadCents},
    float:float?{
-    reviewedAt:float.reviewedAt,eligibleJobs:float.eligibleJobs,verifiedJobs:reviewedJobs.length,
+    reviewedAt:float.reviewedAt,stale:now.getTime()-Date.parse(float.reviewedAt)>26*60*60*1000,eligibleJobs:float.eligibleJobs,verifiedJobs:reviewedJobs.length,
     totalCents:reviewedJobs.length===float.eligibleJobs?total:null,
     partialSubtotalCents:reviewedJobs.length?total:null,
     groups:Object.fromEntries([...new Set(reviewedJobs.map(j=>j.group))].map(group=>[group,reviewedJobs.filter(j=>j.group===group).reduce((n,j)=>n+Math.max(0,j.paidCostsCents!-j.receiptsCents!),0)])),
