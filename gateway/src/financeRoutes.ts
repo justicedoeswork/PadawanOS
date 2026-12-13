@@ -4,6 +4,7 @@ import {createSupplierReviewRouter} from './supplierReviewRoutes.js';
 import {createSupplierRouter} from './supplierRoutes.js';
 import {createQuickBooksRouter} from './quickbooksRoutes.js';
 import {Router} from 'express';
+import {readReviewedFinance} from './financeReviewed.js';
 import {createRequireSession} from './requireSession.js';
 export function validFinanceQuery(v:unknown):boolean{
  if(!v||typeof v!=='object'||Array.isArray(v))return false;const q=v as Record<string,unknown>;
@@ -13,12 +14,19 @@ export function validFinanceQuery(v:unknown):boolean{
  ['all','undated','unpaid','reconciliation'].includes(String(q.attention))&&
  typeof q.jobSearch==='string'&&q.jobSearch.length<=160&&!/[\x00-\x1f]/.test(q.jobSearch);
 }
-export function createFinanceRouter(options:{reviewKey?:string|null;sessionSecret:string|null;baseUrl:string|null;readKey:string|null;refreshKey:string|null;allowedOrigins:string[];fetchImpl?:typeof fetch}){
+export function createFinanceRouter(options:{reviewKey?:string|null;reviewedSnapshot?:string|null;sessionSecret:string|null;baseUrl:string|null;readKey:string|null;refreshKey:string|null;allowedOrigins:string[];fetchImpl?:typeof fetch}){
  const router=Router(),prefix='/api/finance';
  if(options.baseUrl){const u=new URL(options.baseUrl);
   if(u.protocol!=='http:'||u.hostname!=='justice-finance-agent.internal'||u.port!=='8790'||u.username||u.password||u.search||u.hash||u.pathname!=='/')throw Error('INVALID_FINANCE_AGENT_URL');}
  if((options.readKey&&options.readKey.length<32)||(options.refreshKey&&options.refreshKey.length<32)||(options.readKey&&options.readKey===options.refreshKey))throw Error('INVALID_FINANCE_SERVICE_KEYS');
  router.use(prefix,createRequireSession(options.sessionSecret),(_req,res,next)=>{res.setHeader('Cache-Control','private, no-store');next();});
+ router.get(prefix+'/reviewed-summary',(req,res)=>{
+  if(req.originalUrl.includes('?')){res.status(400).json({error:{code:'INVALID_QUERY'}});return;}
+  if(req.headers.origin&&!options.allowedOrigins.includes(req.headers.origin)){res.status(403).json({error:{code:'ORIGIN_REJECTED'}});return;}
+  const snapshot=readReviewedFinance(options.reviewedSnapshot);
+  if(!snapshot){res.status(503).json({error:{code:'REVIEWED_FINANCE_UNAVAILABLE'}});return;}
+  res.json(snapshot);
+ });
  router.use(createPlaidRouter(options));
  router.use(createQuickBooksRouter(options));
  router.use(createSupplierRouter(options));
