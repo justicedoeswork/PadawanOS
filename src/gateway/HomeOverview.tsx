@@ -6,11 +6,11 @@ import './HomeOverview.css';
 
 type Section = 'overview'|'bank'|'forecast'|'tasks'|'connections';
 type Feed = {name:string;status:string;message:string;lastImport:string|null};
-export type HomeData = {bank?:DashboardBank;forecast?:DashboardForecast;activity?:DashboardActivity;feeds?:{feeds:Feed[]};suppliers?:{jobReviewCount:number};receipts?:{count:number}};
+export type HomeData = {bank?:DashboardBank;forecast?:DashboardForecast;activity?:DashboardActivity;feeds?:{feeds:Feed[]}};
 type Key = keyof HomeData;
 export type HomeErrors = Partial<Record<Key,string>>;
-const endpoints:Record<Key,string>={bank:'/api/finance/plaid/status',forecast:'/api/finance/forecast',activity:'/api/finance/dashboard',feeds:'/api/finance/feeds',suppliers:'/api/finance/suppliers/status?offset=0',receipts:'/api/finance/receipts'};
-const names:Record<Key,string>={bank:'Bank balances',forecast:'Job forecasts',activity:'Collections',feeds:'Feed status',suppliers:'Invoice reviews',receipts:'Deposit reviews'};
+const endpoints:Record<Key,string>={bank:'/api/finance/plaid/status',forecast:'/api/finance/forecast',activity:'/api/finance/dashboard',feeds:'/api/finance/feeds'};
+const names:Record<Key,string>={bank:'Bank balances',forecast:'Job forecasts',activity:'Collections',feeds:'Feed status'};
 const roles=businessCashRoles;
 const money=(v:unknown)=>numeric(v)===null?'Not available':numeric(v)!.toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:2});
 const count=(v:unknown):v is number=>typeof v==='number'&&Number.isInteger(v)&&v>=0;
@@ -24,8 +24,6 @@ export function validateHomeData(key:Key,v:unknown):boolean {
  case 'forecast':return count(v.approvedJobs)&&count(v.matchedJobs)&&count(v.reviewJobs)&&Array.isArray(v.rows);
  case 'activity':return typeof v.available==='boolean'&&typeof v.asOf==='string'&&Array.isArray(v.months)&&v.months.every(m=>object(m)&&typeof m.month==='string'&&/^\d{4}-\d{2}$/.test(m.month));
  case 'feeds':return Array.isArray(v.feeds)&&v.feeds.every(f=>object(f)&&typeof f.name==='string'&&typeof f.status==='string'&&typeof f.message==='string');
- case 'suppliers':return count(v.jobReviewCount);
- case 'receipts':return count(v.count);
  }
 }
 export function HomeOverview({onNavigate,attention=[],running=false}:{onNavigate?:(s:Section)=>void;attention?:string[];running?:boolean}){
@@ -34,16 +32,14 @@ export function HomeOverview({onNavigate,attention=[],running=false}:{onNavigate
  const load=async()=>{if(busy||document.hidden)return;busy=true;try{for(const key of Object.keys(endpoints) as Key[]){if(!active)break;try{
  const response=await fetch(endpoints[key],{credentials:'same-origin',signal:AbortSignal.any([abort.signal,AbortSignal.timeout(25000)])});if(!response.ok)throw Error();
  const value:unknown=await response.json();if(!validateHomeData(key,value))throw Error();
- // Home only retains aggregate review counts, not all supplier documents or deposit descriptions.
- const selected=key==='suppliers'?{jobReviewCount:(value as {jobReviewCount:number}).jobReviewCount}:key==='receipts'?{count:(value as {count:number}).count}:value;
- if(active){setData(old=>({...old,[key]:selected}));setErrors(old=>({...old,[key]:undefined}));}
+ if(active){setData(old=>({...old,[key]:value}));setErrors(old=>({...old,[key]:undefined}));}
  }catch{if(active)setErrors(old=>({...old,[key]:`${names[key]} could not refresh.`}));}}}finally{busy=false;}};
  void load();const timer=setInterval(()=>void load(),60000);const visible=()=>{if(!document.hidden)void load();};document.addEventListener('visibilitychange',visible);
  return()=>{active=false;abort.abort();clearInterval(timer);document.removeEventListener('visibilitychange',visible);};},[]);
  return <HomeOverviewView data={data} errors={errors} onNavigate={onNavigate} attention={attention} running={running}/>;
 }
 export function HomeOverviewView({data,errors={},onNavigate,attention=[],running=false}:{data:HomeData;errors?:HomeErrors;onNavigate?:(s:Section)=>void;attention?:string[];running?:boolean}){
- const {bank,forecast,activity,feeds,suppliers,receipts}=data;
+ const {bank,forecast,activity,feeds}=data;
  const accounts=bank?.accounts.filter(a=>roles.includes(a.role))??[];
  const latest=activity?.available?activity.months.find(m=>m.month===activity.asOf.slice(0,7)):undefined;
  const cash=bank?businessTotal(bank.accounts,'reportedAvailable'):null;
@@ -57,19 +53,15 @@ export function HomeOverviewView({data,errors={},onNavigate,attention=[],running
  <article className="home-metric home-cash"><Wallet size={20} aria-hidden="true"/><h2>Business cash available</h2><strong>{money(cash)}</strong><p>Receivables + Incidentals · business cash only</p>{bankWarning&&<p className="home-warning">Check account coverage and freshness before spending.</p>}{action('View cash & transactions','bank')}</article>
  <article className="home-metric"><TrendingUp size={20} aria-hidden="true"/><h2>Forecast gross profit</h2><strong>{money(forecast?.projectedGrossProfit)}</strong><p>{forecast?`${forecast.matchedJobs} of ${forecast.approvedJobs} approved jobs with matched budgets`:'Waiting for approved job budgets'}</p><small>Whole-job estimate before overhead and tax</small><small>{sourceNote('forecast',forecast?.lastRefresh,forecast?.stale,forecast?.error)}</small></article>
  <article className="home-metric"><ArrowUpRight size={20} aria-hidden="true"/><h2>Still to collect</h2><strong>{money(forecast?.outstandingCollections)}</strong><p>Customer balances on approved work</p><small>Includes money needed to finish jobs; timing not established.</small>{action('See approved jobs','forecast')}</article>
- <article className="home-metric"><ArrowUpRight size={20} aria-hidden="true"/><h2>Collected this month</h2><strong>{money(latest?.receipts)}</strong><p>{latest?`${latest.month} · month to date`:'Current month not available'}</p><small>AccuLynx receipts, not bank-verified income</small><small>{sourceNote('activity',activity?.lastRefresh,activity?.stale,activity?.error)}</small></article>
+ <article className="home-metric"><ArrowUpRight size={20} aria-hidden="true"/><h2>CRM receipts this month</h2><strong>{money(latest?.receipts)}</strong><p>{latest?`${latest.month} · month to date`:'Current month not available'}</p><small>AccuLynx receipts, not bank-verified income</small><small>{sourceNote('activity',activity?.lastRefresh,activity?.stale,activity?.error)}</small></article>
  </div>
  {Object.entries(errors).filter(([,v])=>v).map(([k,v])=><p role="alert" className="home-warning" key={k}>{v} Any previously loaded figures may be outdated.</p>)}
  <div className="home-columns">
  <section className="home-panel home-decisions"><div className="home-title"><CircleAlert size={20} aria-hidden="true"/><div><p className="home-eyebrow">Your next decisions</p><h2>Needs your attention</h2></div></div><p>Open a review to see the evidence and keep control of the decision.</p>
- <div className="home-review-list">{[
- {label:'Invoice job assignments',value:suppliers?.jobReviewCount,key:'suppliers' as Key,section:'tasks' as Section},
- {label:'Customer deposit matches',value:receipts?.count,key:'receipts' as Key,section:'tasks' as Section},
- {label:'Job budgets needing review',value:forecast?.reviewJobs,key:'forecast' as Key,section:'forecast' as Section},
- ].map(row=><div className="home-review" key={row.key}><span className="home-count">{row.value??'—'}</span><div><strong>{row.label}</strong><small>{errors[row.key]?'Refresh unavailable':row.value===undefined?'Checking…':row.value===0?'No items reported':'Owner review needed'}</small></div>{action('Review '+row.label.toLowerCase(),row.section)}</div>)}</div>
+ <div className="home-review-list">{action('Open Finance Review decisions','tasks')}</div>
  {attention.length>0&&<ul>{attention.map((a,i)=><li key={i}>{a}</li>)}</ul>}
  {running&&<p role="status">Insurance Agent is working on your current request.</p>}
- <details className="home-note"><summary>Details</summary><p>Counts are separate review queues, not a combined count of unique transactions. Sending and record changes keep their existing approvals.</p></details>
+ <details className="home-note"><summary>Details</summary><p>Finance decisions are kept in one private list. Sending and record changes keep their existing approvals.</p></details>
  </section>
  <section className="home-panel"><div className="home-title"><Wallet size={20} aria-hidden="true"/><div><p className="home-eyebrow">Cash position</p><h2>Available & pending</h2></div></div>
  {bank?<BarChart labels={['Available now','Pending-adjusted ledger']} rows={accounts.map(a=>({label:a.role==='receivables'?'Receivables · main business cash':'Incidentals · everyday business cash',note:`••${a.mask} · ${a.stale||a.error?'Check freshness':date(a.providerUpdated??a.lastImport)}`,a:a.present&&a.currency==='USD'?numeric(a.planning.reportedAvailable):null,b:a.present&&a.currency==='USD'?numeric(a.planning.projectedBalance):null}))}/>:<p>Loading bank balances. Missing amounts are not treated as zero.</p>}

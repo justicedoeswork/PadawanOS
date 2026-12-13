@@ -52,3 +52,7 @@
 .fd-sr { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; }
 @media (max-width: 1100px) { .fd-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); } .fd-grid { grid-template-columns: 1fr; } }
 @media (max-width: 560px) { .fd-metrics { gap: 12px; } .fd-metric { padding: 16px; } .fd-panel { padding: 16px; } .fd-bar-row { grid-template-columns: 1fr; gap: 8px; } .fd-pair { grid-template-columns: 1fr; } .fd-metric strong { font-size: 20px; } }
+
+.fd-panel dl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .45rem 1rem; margin: 1rem 0; }
+.fd-panel dl > div { display: contents; }
+.fd-panel dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
